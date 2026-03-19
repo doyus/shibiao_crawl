@@ -1,0 +1,271 @@
+{% extends "viewer_base.html" %}
+{% block title %}状态看板{% endblock %}
+{% block extra_css %}
+<style>
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .stat-card.total { border-left: 4px solid #58a6ff; }
+  .stat-card.ok { border-left: 4px solid #3fb950; }
+  .stat-card.failed { border-left: 4px solid #f85149; }
+  .stat-card.retrying { border-left: 4px solid #d29922; }
+  .stat-card.problem { border-left: 4px solid #a371f7; }
+  .stat-card.other { border-left: 4px solid #8b949e; }
+  .stat-number {
+    font-size: 2.5rem;
+    font-weight: 700;
+    margin: 8px 0;
+  }
+  .stat-card.total .stat-number { color: #58a6ff; }
+  .stat-card.ok .stat-number { color: #3fb950; }
+  .stat-card.failed .stat-number { color: #f85149; }
+  .stat-card.retrying .stat-number { color: #d29922; }
+  .stat-card.problem .stat-number { color: #a371f7; }
+  .stat-card.other .stat-number { color: #8b949e; }
+  .stat-label {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .stat-percent {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .chart-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 40px;
+    align-items: center;
+    justify-content: center;
+  }
+  .chart-wrapper {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+  .chart-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+  .legend-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+  }
+  .legend-text {
+    color: var(--text);
+  }
+  .legend-count {
+    color: var(--muted);
+    margin-left: auto;
+    font-size: 13px;
+  }
+  .actions {
+    margin-top: 20px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .btn-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    transition: background 0.15s ease;
+  }
+  .btn-filter:hover {
+    background: var(--border);
+    text-decoration: none;
+  }
+  .btn-filter .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+</style>
+{% endblock %}
+{% block body %}
+<nav class="nav">
+  <a href="{{ url_for('index') }}">列表</a>
+  <a href="{{ url_for('dashboard') }}"><strong>看板</strong></a>
+  <a href="{{ url_for('admin_clear') }}" style="color:#f85149;">清空数据库</a>
+  <span class="muted">{{ db_file }}</span>
+</nav>
+<h1>📊 状态统计看板</h1>
+
+<div class="dashboard-grid">
+  <div class="stat-card total">
+    <div class="stat-label">总数据量</div>
+    <div class="stat-number">{{ stats.total }}</div>
+    <div class="stat-percent">100%</div>
+  </div>
+  <div class="stat-card ok">
+    <div class="stat-label">✅ 成功</div>
+    <div class="stat-number">{{ stats.ok }}</div>
+    <div class="stat-percent">{{ "%.1f"|format(stats.ok / stats.total * 100) if stats.total > 0 else 0 }}%</div>
+  </div>
+  <div class="stat-card failed">
+    <div class="stat-label">❌ 失败</div>
+    <div class="stat-number">{{ stats.failed }}</div>
+    <div class="stat-percent">{{ "%.1f"|format(stats.failed / stats.total * 100) if stats.total > 0 else 0 }}%</div>
+  </div>
+  <div class="stat-card retrying">
+    <div class="stat-label">🔄 重试中</div>
+    <div class="stat-number">{{ stats.retrying }}</div>
+    <div class="stat-percent">{{ "%.1f"|format(stats.retrying / stats.total * 100) if stats.total > 0 else 0 }}%</div>
+  </div>
+  <div class="stat-card problem">
+    <div class="stat-label">⚠️ 异常/待看</div>
+    <div class="stat-number">{{ stats.problem }}</div>
+    <div class="stat-percent">{{ "%.1f"|format(stats.problem / stats.total * 100) if stats.total > 0 else 0 }}%</div>
+  </div>
+  <div class="stat-card other">
+    <div class="stat-label">📝 其他</div>
+    <div class="stat-number">{{ stats.other }}</div>
+    <div class="stat-percent">{{ "%.1f"|format(stats.other / stats.total * 100) if stats.total > 0 else 0 }}%</div>
+  </div>
+</div>
+
+<div class="chart-container">
+  <div class="chart-wrapper">
+    <canvas id="statusPieChart" width="320" height="320"></canvas>
+  </div>
+  <div class="chart-legend" id="chartLegend"></div>
+</div>
+
+<div class="actions">
+  <span class="muted">快速筛选：</span>
+  <a href="{{ url_for('index', status='all') }}" class="btn-filter">
+    <span class="dot" style="background:#58a6ff;"></span>全部
+  </a>
+  <a href="{{ url_for('index', status='ok') }}" class="btn-filter">
+    <span class="dot" style="background:#3fb950;"></span>仅成功
+  </a>
+  <a href="{{ url_for('index', status='failed') }}" class="btn-filter">
+    <span class="dot" style="background:#f85149;"></span>仅失败
+  </a>
+  <a href="{{ url_for('index', status='retrying') }}" class="btn-filter">
+    <span class="dot" style="background:#d29922;"></span>重试中
+  </a>
+  <a href="{{ url_for('index', status='problem') }}" class="btn-filter">
+    <span class="dot" style="background:#a371f7;"></span>异常/待看
+  </a>
+</div>
+
+<script>
+(function() {
+  // 数据配置
+  const chartData = [
+    { label: '成功', value: {{ stats.ok }}, color: '#3fb950' },
+    { label: '失败', value: {{ stats.failed }}, color: '#f85149' },
+    { label: '重试中', value: {{ stats.retrying }}, color: '#d29922' },
+    { label: '其他', value: {{ stats.other }}, color: '#8b949e' }
+  ].filter(item => item.value > 0);
+
+  const total = chartData.reduce((sum, item) => sum + item.value, 0);
+  const canvas = document.getElementById('statusPieChart');
+  const ctx = canvas.getContext('2d');
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  const radius = Math.min(centerX, centerY) - 20;
+
+  // 绘制饼图
+  let currentAngle = -Math.PI / 2; // 从顶部开始
+
+  chartData.forEach(item => {
+    const sliceAngle = (item.value / total) * 2 * Math.PI;
+
+    // 绘制扇形
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
+    ctx.closePath();
+    ctx.fillStyle = item.color;
+    ctx.fill();
+
+    // 绘制边框
+    ctx.strokeStyle = '#1a2332';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 绘制百分比文字（如果占比大于5%）
+    const percentage = (item.value / total * 100);
+    if (percentage > 5) {
+      const textAngle = currentAngle + sliceAngle / 2;
+      const textX = centerX + Math.cos(textAngle) * (radius * 0.7);
+      const textY = centerY + Math.sin(textAngle) * (radius * 0.7);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(percentage.toFixed(1) + '%', textX, textY);
+    }
+
+    currentAngle += sliceAngle;
+  });
+
+  // 绘制中心圆（甜甜圈效果）
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 0.4, 0, 2 * Math.PI);
+  ctx.fillStyle = '#1a2332';
+  ctx.fill();
+
+  // 中心文字
+  ctx.fillStyle = '#e6edf3';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('总计', centerX, centerY - 10);
+  ctx.font = '14px sans-serif';
+  ctx.fillStyle = '#8b949e';
+  ctx.fillText(total.toLocaleString(), centerX, centerY + 12);
+
+  // 生成图例
+  const legendContainer = document.getElementById('chartLegend');
+  chartData.forEach(item => {
+    const percentage = (item.value / total * 100).toFixed(1);
+    const div = document.createElement('div');
+    div.className = 'legend-item';
+    div.innerHTML = `
+      <span class="legend-color" style="background:${item.color};"></span>
+      <span class="legend-text">${item.label}</span>
+      <span class="legend-count">${item.value.toLocaleString()} (${percentage}%)</span>
+    `;
+    legendContainer.appendChild(div);
+  });
+})();
+</script>
+{% endblock %}
