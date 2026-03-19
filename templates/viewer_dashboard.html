@@ -1,0 +1,113 @@
+{% extends "viewer_base.html" %}
+{% block body %}
+<h1>爬取状态看板</h1>
+
+<div class="dashboard-container">
+    <div class="status-summary">
+        <h2>状态概览</h2>
+        <div class="status-cards">
+            {% for key, label in status_labels.items() %}
+            <div class="status-card">
+                <div class="status-label">{{ label }}</div>
+                <div class="status-count">{{ status_counts[key] }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    
+    <div class="chart-container">
+        <h2>状态分布</h2>
+        <canvas id="statusChart" width="400" height="400"></canvas>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // 饼图数据
+    const chartData = {{ chart_data|tojson }};
+    
+    // 初始化饼图
+    const ctx = document.getElementById('statusChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'pie',
+        data: chartData,
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        color: '#e6edf3'
+                    }
+                },
+                title: {
+                    display: true,
+                    text: '爬取状态分布',
+                    font: {
+                        size: 16
+                    },
+                    color: '#e6edf3'
+                }
+            }
+        }
+    });
+</script>
+
+<style>
+    .dashboard-container {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+    
+    .status-summary {
+        background: var(--card);
+        padding: 20px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+    }
+    
+    .status-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 15px;
+        margin-top: 15px;
+    }
+    
+    .status-card {
+        background: #21262d;
+        padding: 15px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        text-align: center;
+    }
+    
+    .status-label {
+        font-size: 14px;
+        color: var(--muted);
+        margin-bottom: 5px;
+    }
+    
+    .status-count {
+        font-size: 24px;
+        font-weight: bold;
+        color: var(--text);
+    }
+    
+    .chart-container {
+        background: var(--card);
+        padding: 20px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        text-align: center;
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    
+    canvas {
+        max-width: 100%;
+        max-height: 400px;
+        height: auto !important;
+    }
+</style>
+{% endblock %}
